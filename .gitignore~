@@ -1,0 +1,6 @@
+*.bak
+.env
+
+
+opencode
+claude

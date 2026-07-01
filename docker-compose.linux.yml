@@ -1,0 +1,47 @@
+# Linux override for docker-compose.yml.
+#
+# Switches to host networking so the daemon sees browser connections as
+# 127.0.0.1, satisfying the loopback guard on connector endpoints.
+# Also mounts host-installed agent CLIs — see README.md "Linux: mounting host agent CLIs".
+#
+# network_mode: host is Linux-only. macOS/Windows users should use the base
+# docker-compose.yml behind a loopback-bound reverse proxy.
+#
+# Used automatically by install.sh on Linux. To apply manually:
+#   docker compose -f docker-compose.yml -f docker-compose.linux.yml up -d
+name: open-design
+
+services:
+  open-design:
+    cpus: '1.5'
+    # !reset removes the base file's port mapping; host networking makes it irrelevant.
+    ports: !reset []
+    network_mode: host
+    environment:
+      # Re-declare so the daemon listener follows OPEN_DESIGN_PORT without the bridge mapping.
+      OD_PORT: ${OPEN_DESIGN_PORT:-7456}
+      OD_WEB_PORT: ${OPEN_DESIGN_PORT:-7456}
+      # Lock to loopback — base file sets 0.0.0.0, which would expose the daemon on the LAN.
+      OD_BIND_HOST: 127.0.0.1
+      PATH: /mnt/host-local-bin:/mnt/host-opencode:/usr/local/bin:/usr/bin:/bin
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - ${HOME}/.local/bin:/mnt/host-local-bin:ro
+      - ${HOME}/.opencode/bin:/mnt/host-opencode:ro
+      # Claude Code symlink in .local/bin points into this directory.
+      - ${HOME}/.local/share/claude:${HOME}/.local/share/claude:ro
+      - ${HOME}/.claude:/home/node/.claude:ro
+      # Full glibc for CLIs that exceed what libc6-compat (gcompat) covers.
+      - /lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:ro
+      - /lib64:/lib64:ro
+    tmpfs:
+      # uid/gid must match the container's node user (1000:1000).
+      - /home/node:uid=1000,gid=1000
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${OPEN_DESIGN_PORT:-7456}/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
