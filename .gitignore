@@ -1,6 +1,7 @@
 *.bak
 .env
 
-
 opencode
 claude
+
+*.zip
